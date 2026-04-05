@@ -1,0 +1,829 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Lufthansa Cargo — Pre-Check Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+:root{
+  --accent:#ffd200;--text-dark:#012a5b;--muted:#6b7a8a;
+  --bg:#1a3a6b;--card:#ffffff;--border:#e2e8f0;
+  --shadow:0 4px 20px rgba(0,0,0,0.1);
+  --pass:#008a00;--fail:#cc0000;
+  font-family:'Inter',system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:linear-gradient(135deg,#1e3c72,#2a5298);min-height:100vh;transition:background 0.3s;}
+body.dark{background:linear-gradient(135deg,#0a0f1e,#0d1a35);}
+
+/* LAYOUT */
+.app{display:flex;flex-direction:column;min-height:100vh;}
+.topbar{background:rgba(0,0,0,0.25);backdrop-filter:blur(10px);padding:0 24px;display:flex;align-items:center;justify-content:space-between;height:60px;position:sticky;top:0;z-index:100;border-bottom:1px solid rgba(255,255,255,0.1);}
+.topbar-left{display:flex;align-items:center;gap:16px;}
+.topbar-logo{font-size:20px;font-weight:800;color:#ffd200;letter-spacing:0.5px;}
+.topbar-sub{font-size:11px;color:rgba(255,255,255,0.5);letter-spacing:0.5px;}
+.topbar-right{display:flex;align-items:center;gap:10px;}
+.icon-btn{width:36px;height:36px;border-radius:9px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.15);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px;transition:all 0.2s;color:#fff;}
+.icon-btn:hover{background:rgba(255,255,255,0.2);}
+body.dark .icon-btn{background:rgba(255,255,255,0.05);}
+
+/* SIDEBAR */
+.sidebar-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:199;}
+.sidebar-overlay.show{display:block;}
+.sidebar{position:fixed;left:0;top:0;height:100%;width:300px;background:#fff;z-index:200;transform:translateX(-100%);transition:transform 0.3s;box-shadow:4px 0 30px rgba(0,0,0,0.2);display:flex;flex-direction:column;}
+.sidebar.open{transform:translateX(0);}
+body.dark .sidebar{background:#161e32;}
+.sidebar-head{background:linear-gradient(135deg,#0a1628,#1e3c72);padding:20px;}
+.sidebar-head-logo{font-size:13px;font-weight:800;color:#ffd200;letter-spacing:0.5px;margin-bottom:2px;}
+.sidebar-head-sub{font-size:10px;color:rgba(255,255,255,0.4);}
+.sidebar-body{flex:1;overflow-y:auto;padding:16px;}
+.sidebar-section-title{font-size:10px;font-weight:700;color:#6b7a8a;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:8px;padding:0 2px;}
+.sidebar-upload-card{background:#f8f9fc;border-radius:10px;padding:12px;margin-bottom:10px;border:1px solid #eef0f5;transition:border-color 0.2s;}
+.sidebar-upload-card:hover{border-color:#ffd200;}
+body.dark .sidebar-upload-card{background:#1a2340;border-color:#2a3a5c;}
+.sidebar-upload-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;}
+.sidebar-upload-icon{width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:14px;}
+.sidebar-upload-title{font-size:12px;font-weight:700;color:#012a5b;}
+body.dark .sidebar-upload-title{color:#e8eaf6;}
+.sidebar-upload-sub{font-size:10px;color:#6b7a8a;}
+.file-inp{width:100%;font-size:11px;color:#6b7a8a;margin-bottom:6px;}
+.file-inp::file-selector-button{padding:4px 8px;border-radius:5px;border:none;background:#012a5b;color:#fff;font-size:10px;font-weight:700;cursor:pointer;margin-right:6px;}
+body.dark .file-inp::file-selector-button{background:#2a5298;}
+.up-btn{width:100%;padding:8px;border-radius:8px;border:none;background:#ffd200;font-weight:700;font-size:11px;color:#012a5b;cursor:pointer;transition:all 0.2s;}
+.up-btn:hover{background:#e6b800;}
+.sidebar-foot{padding:12px 16px;border-top:1px solid #eef0f5;background:#f8f9fc;display:flex;justify-content:space-between;font-size:10px;color:#6b7a8a;}
+body.dark .sidebar-foot{background:#1a2340;border-top-color:#2a3a5c;}
+
+/* MAIN */
+.main{flex:1;display:flex;flex-direction:column;}
+.tab-bar{background:rgba(255,255,255,0.08);border-bottom:1px solid rgba(255,255,255,0.1);padding:0 24px;display:flex;gap:4px;}
+.tab-btn{padding:14px 20px;border:none;background:transparent;color:rgba(255,255,255,0.6);font-size:13px;font-weight:700;cursor:pointer;transition:all 0.2s;border-bottom:3px solid transparent;display:flex;align-items:center;gap:7px;}
+.tab-btn:hover{color:#fff;background:rgba(255,255,255,0.05);}
+.tab-btn.active{color:#ffd200;border-bottom-color:#ffd200;background:rgba(255,210,0,0.05);}
+.tab-panel{display:none;flex:1;padding:24px;overflow-y:auto;}
+.tab-panel.active{display:block;}
+
+/* CARDS */
+.card{background:#fff;border-radius:14px;padding:20px;box-shadow:var(--shadow);margin-bottom:16px;border:1px solid rgba(0,0,0,0.04);}
+body.dark .card{background:#161e32;border-color:#2a3a5c;}
+.card-title{font-size:13px;font-weight:700;color:#012a5b;margin-bottom:14px;display:flex;align-items:center;gap:6px;}
+body.dark .card-title{color:#e8eaf6;}
+
+/* FF SEARCH */
+.ff-search-input{width:100%;padding:14px 16px;font-size:15px;border-radius:11px;border:1.5px solid #e2e8f0;outline:none;transition:all 0.2s;background:#f8f9fc;color:#012a5b;}
+.ff-search-input:focus{border-color:#ffd200;background:#fff;box-shadow:0 0 0 4px rgba(255,210,0,0.1);}
+body.dark .ff-search-input{background:#1a2340;color:#e8eaf6;border-color:#2a3a5c;}
+.ff-toolbar{display:flex;align-items:center;justify-content:space-between;margin-top:10px;flex-wrap:wrap;gap:8px;}
+.ff-count{font-size:12px;font-weight:600;color:#6b7a8a;}
+.ff-export-btns{display:none;gap:6px;}
+.ff-export-btns.show{display:flex;}
+.sm-btn{padding:6px 12px;border-radius:7px;border:none;font-size:11px;font-weight:700;cursor:pointer;transition:all 0.2s;}
+.sm-btn:hover{transform:translateY(-1px);}
+.sm-btn.green{background:#1d6f42;color:#fff;}
+.sm-btn.red{background:#cc0000;color:#fff;}
+.ff-results-box{margin-top:12px;border:1px solid #e2e8f0;border-radius:11px;max-height:380px;overflow-y:auto;background:#fff;}
+body.dark .ff-results-box{background:#1a2340;border-color:#2a3a5c;}
+.ff-spinner{display:none;text-align:center;padding:20px;}
+.ff-spinner.show{display:block;}
+.spinner{width:26px;height:26px;border:3px solid #e5e5e5;border-top-color:#ffd200;border-radius:50%;animation:spin 0.6s linear infinite;margin:0 auto 6px;}
+@keyframes spin{to{transform:rotate(360deg);}}
+.ff-status{font-weight:800;margin-bottom:10px;font-size:14px;padding:8px 12px;}
+.ff-status.available{color:#008a00;}.ff-status.exempted{color:#ff6600;}.ff-status.not-available{color:#cc0000;}
+.ff-result-item{padding:11px 12px;border-bottom:1px solid #eef0f5;font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:10px;transition:background 0.15s;animation:fadeIn 0.15s ease both;}
+@keyframes fadeIn{from{opacity:0;transform:translateX(-4px);}to{opacity:1;transform:translateX(0);}}
+.ff-result-item:last-child{border-bottom:none;}
+.ff-result-item:hover{background:#fffbea;}
+body.dark .ff-result-item:hover{background:rgba(255,210,0,0.06);}
+body.dark .ff-result-item{border-bottom-color:#2a3a5c;color:#e8eaf6;}
+.ff-result-item.exact{background:rgba(0,138,0,0.04);border-left:3px solid #008a00;}
+.ff-result-item mark{background:rgba(255,210,0,0.45);border-radius:3px;padding:0 2px;font-style:normal;}
+.badge{font-size:11px;font-weight:700;border-radius:6px;padding:2px 8px;white-space:nowrap;}
+.badge.best{color:#008a00;background:#f0fff4;border:1px solid #9ae6b4;}
+.badge.cat{color:#ff6600;background:#fff4ec;border:1px solid #ffd1a8;}
+.result-num{min-width:22px;height:22px;background:#f0f4fa;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#6b7a8a;margin-right:8px;flex-shrink:0;}
+body.dark .result-num{background:#243050;color:#9aa3b0;}
+.sec-div{display:flex;align-items:center;gap:8px;padding:8px 12px;font-size:10px;font-weight:700;color:#6b7a8a;text-transform:uppercase;letter-spacing:0.5px;}
+.sec-div::before,.sec-div::after{content:'';flex:1;height:1px;background:#eee;}
+body.dark .sec-div::before,body.dark .sec-div::after{background:#2a3a5c;}
+.coll{margin-bottom:14px;border:1px solid #ffd200;border-radius:12px;background:#fff;overflow:hidden;}
+body.dark .coll{background:#161e32;}
+.coll-head{cursor:pointer;font-weight:700;padding:14px 16px;font-size:14px;background:rgba(255,210,0,0.08);transition:background 0.2s;display:flex;align-items:center;justify-content:space-between;}
+.coll-head:hover{background:rgba(255,210,0,0.15);}
+body.dark .coll-head{color:#e8eaf6;}
+.coll-body{display:none;padding:14px 16px;font-size:13px;color:#012a5b;}
+body.dark .coll-body{color:#c8d0e0;}
+.coll-body ul,.coll-body ol{margin:6px 0 10px 20px;}
+
+/* COUNTRY RULES */
+.cr-search{width:100%;padding:15px 18px;font-size:16px;text-transform:uppercase;border-radius:11px;border:1.5px solid #e2e8f0;outline:none;transition:all 0.2s;letter-spacing:1px;font-weight:600;background:#f8f9fc;color:#012a5b;}
+.cr-search:focus{border-color:#ffd200;background:#fff;box-shadow:0 0 0 4px rgba(255,210,0,0.1);}
+body.dark .cr-search{background:#1a2340;color:#e8eaf6;border-color:#2a3a5c;}
+.cr-result{display:none;margin-top:16px;}
+.cr-result.show{display:block;}
+.cr-result h2{font-size:18px;font-weight:800;color:#012a5b;margin-bottom:14px;}
+body.dark .cr-result h2{color:#e8eaf6;}
+.cr-sec-title{font-size:10px;font-weight:700;color:#6b7a8a;text-transform:uppercase;letter-spacing:0.6px;margin-bottom:8px;}
+.mand-list{list-style:none;padding:0;}
+.mand-list li{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:8px;background:#f8f9fc;margin-bottom:6px;font-weight:700;font-size:13px;border-left:3px solid #ffd200;}
+body.dark .mand-list li{background:#1a2340;color:#e8eaf6;}
+.info-row{display:flex;gap:10px;padding:10px 14px;border-radius:9px;background:#f8f9fc;margin-bottom:8px;font-size:13px;}
+body.dark .info-row{background:#1a2340;}
+.info-label{font-weight:600;color:#6b7a8a;min-width:200px;}
+.info-value{font-weight:700;color:#012a5b;}
+body.dark .info-value{color:#e8eaf6;}
+.cr-no-result{text-align:center;padding:24px;color:#cc0000;font-weight:700;}
+.tact-success{display:none;margin-top:12px;padding:10px 14px;background:#1b7f2a;color:#fff;font-weight:600;border-radius:8px;text-align:center;font-size:12px;}
+
+/* AWB TRACKER LAYOUT */
+.awb-layout{display:grid;grid-template-columns:380px 1fr;gap:16px;align-items:start;}
+@media(max-width:900px){.awb-layout{grid-template-columns:1fr;}}
+
+/* AWB STATS */
+.awb-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px;}
+.awb-stat{border-radius:12px;padding:14px;text-align:center;}
+.awb-stat-num{font-size:28px;font-weight:800;line-height:1;margin-bottom:3px;}
+.awb-stat-lbl{font-size:9px;font-weight:700;color:rgba(255,255,255,0.55);text-transform:uppercase;letter-spacing:0.4px;}
+
+/* AWB ENTRY */
+.field-lbl{font-size:10px;font-weight:700;color:#6b7a8a;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:5px;}
+.field-inp{width:100%;padding:9px 11px;border-radius:9px;border:1px solid #e2e8f0;font-size:12px;font-weight:600;color:#012a5b;outline:none;background:#f8f9fc;transition:all 0.2s;}
+.field-inp:focus{border-color:#ffd200;box-shadow:0 0 0 3px rgba(255,210,0,0.1);}
+body.dark .field-inp{background:#1a2340;color:#e8eaf6;border-color:#2a3a5c;}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;}
+.awb-num-inp{width:100%;padding:11px 13px;border-radius:9px;border:1.5px solid #e2e8f0;font-size:15px;font-weight:700;letter-spacing:2px;text-transform:uppercase;outline:none;color:#012a5b;background:#fff;transition:all 0.2s;margin-bottom:10px;}
+.awb-num-inp:focus{border-color:#ffd200;box-shadow:0 0 0 3px rgba(255,210,0,0.1);}
+body.dark .awb-num-inp{background:#1a2340;color:#e8eaf6;border-color:#2a3a5c;}
+.pf-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;}
+.pass-btn{padding:12px;border-radius:10px;border:none;background:#008a00;color:#fff;font-weight:800;font-size:14px;cursor:pointer;transition:all 0.15s;}
+.pass-btn:hover{background:#006600;transform:translateY(-1px);}
+.fail-btn{padding:12px;border-radius:10px;border:none;background:#cc0000;color:#fff;font-weight:800;font-size:14px;cursor:pointer;transition:all 0.15s;}
+.fail-btn:hover{background:#aa0000;transform:translateY(-1px);}
+
+/* OPTIONAL FIELDS */
+.optional-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;}
+.opt-card{background:#f8f9fc;border-radius:9px;padding:10px;border:1px solid #eef0f5;}
+body.dark .opt-card{background:#1a2340;border-color:#2a3a5c;}
+.opt-title{font-size:10px;font-weight:700;color:#6b7a8a;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:8px;}
+.opt-row{display:flex;align-items:center;gap:6px;margin-bottom:5px;}
+.opt-row label{font-size:11px;font-weight:600;color:#012a5b;cursor:pointer;}
+body.dark .opt-row label{color:#e8eaf6;}
+.opt-row input[type="checkbox"]{cursor:pointer;width:13px;height:13px;}
+.hawb-count-row{display:flex;align-items:center;gap:6px;margin-top:6px;}
+.hawb-count-inp{width:70px;padding:5px 8px;border-radius:7px;border:1px solid #ddd;font-size:12px;font-weight:700;outline:none;color:#012a5b;background:#fff;}
+body.dark .hawb-count-inp{background:#243050;color:#e8eaf6;border-color:#2a3a5c;}
+.hawb-count-inp:focus{border-color:#ffd200;}
+.cargo-btns{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;}
+.cargo-btn{padding:4px 10px;border-radius:20px;border:1.5px solid #ddd;background:#fff;font-size:10px;font-weight:700;color:#6b7a8a;cursor:pointer;transition:all 0.15s;}
+.cargo-btn.sel{border-color:#012a5b;background:#012a5b;color:#ffd200;}
+
+/* ALERTS */
+.dup-warn{background:#fff8e1;border:1px solid #ffd200;border-radius:7px;padding:7px 11px;font-size:11px;font-weight:700;color:#856404;margin-bottom:8px;display:none;}
+.fail-alert{background:#fff5f5;border:1.5px solid #cc0000;border-radius:8px;padding:8px;font-size:11px;font-weight:700;color:#cc0000;margin-bottom:8px;display:none;}
+.hint{font-size:10px;color:#6b7a8a;text-align:center;margin-top:4px;}
+
+/* AWB LIST PANEL */
+.awb-list-toolbar{display:flex;gap:6px;margin-bottom:10px;align-items:center;flex-wrap:wrap;}
+.awb-srch{width:140px;padding:7px 10px;border-radius:8px;border:1px solid #e2e8f0;font-size:11px;outline:none;background:#fff;color:#012a5b;}
+body.dark .awb-srch{background:#1a2340;color:#e8eaf6;border-color:#2a3a5c;}
+.awb-srch:focus{border-color:#ffd200;}
+.f-btn{padding:5px 10px;border-radius:18px;border:1.5px solid #e2e8f0;background:#fff;font-size:11px;font-weight:700;color:#6b7a8a;cursor:pointer;transition:all 0.15s;}
+.f-btn.active{border-color:#012a5b;background:#012a5b;color:#ffd200;}
+.f-btn.pf.active{border-color:#008a00;background:#008a00;color:#fff;}
+.f-btn.ff.active{border-color:#cc0000;background:#cc0000;color:#fff;}
+.list-hdr{display:grid;grid-template-columns:36px 2fr 80px 60px 65px;gap:6px;padding:7px 10px;background:#f8f9fc;border-radius:7px;font-size:10px;font-weight:700;color:#6b7a8a;text-transform:uppercase;margin-bottom:5px;letter-spacing:0.4px;}
+body.dark .list-hdr{background:#243050;}
+.awb-row{display:grid;grid-template-columns:36px 2fr 80px 60px 65px;gap:6px;padding:9px 10px;background:#fff;border:1px solid #eef0f5;border-radius:9px;margin-bottom:5px;align-items:center;transition:all 0.15s;}
+body.dark .awb-row{background:#1a2340;border-color:#2a3a5c;color:#e8eaf6;}
+.awb-row:hover{border-color:#ffd200;background:#fffbea;}
+body.dark .awb-row:hover{background:rgba(255,210,0,0.05);}
+.awb-serial{font-size:11px;font-weight:700;color:#6b7a8a;}
+.awb-num-cell{font-size:12px;font-weight:700;color:#012a5b;letter-spacing:0.5px;}
+body.dark .awb-num-cell{color:#e8eaf6;}
+.awb-meta{display:flex;gap:3px;flex-wrap:wrap;margin-top:2px;}
+.mbadge{font-size:9px;font-weight:700;padding:1px 5px;border-radius:3px;}
+.mbadge.hawb{background:#e8f4ff;color:#0066cc;}
+.mbadge.uld{background:#e8fff0;color:#006622;}
+.mbadge.bup{background:#fff8e0;color:#886600;}
+.mbadge.mmd{background:#f5e8ff;color:#660099;}
+.mbadge.eform{background:#e0f0ff;color:#004d99;}
+.mbadge.adapt{background:#fff0e0;color:#804000;}
+.st-pill{display:inline-block;padding:3px 10px;border-radius:18px;font-size:10px;font-weight:800;cursor:pointer;transition:all 0.15s;}
+.st-pill.pass{background:#f0fff4;color:#008a00;border:1px solid #c6f6d5;}
+.st-pill.fail{background:#fff5f5;color:#cc0000;border:1px solid #fed7d7;}
+.st-pill:hover{opacity:0.8;}
+.row-acts{display:flex;gap:3px;}
+.edit-b,.del-b{padding:3px 7px;border-radius:5px;font-size:10px;font-weight:700;cursor:pointer;}
+.edit-b{border:1px solid #e2e8f0;background:#f8f9fc;color:#6b7a8a;}
+.del-b{border:1px solid #fed7d7;background:#fff5f5;color:#cc0000;}
+.edit-b:hover{border-color:#ffd200;}
+.del-b:hover{background:#cc0000;color:#fff;}
+.bot-btns{display:flex;gap:8px;margin-top:10px;justify-content:flex-end;}
+.xls-btn{padding:7px 14px;border-radius:8px;border:none;background:#1d6f42;color:#fff;font-weight:700;font-size:11px;cursor:pointer;transition:all 0.2s;}
+.xls-btn:hover{background:#165a35;transform:translateY(-1px);}
+.clr-btn{padding:7px 12px;border-radius:8px;border:1.5px solid #cc0000;background:#fff5f5;color:#cc0000;font-weight:700;font-size:11px;cursor:pointer;transition:all 0.2s;}
+.clr-btn:hover{background:#cc0000;color:#fff;}
+.empty-msg{text-align:center;padding:20px;color:#6b7a8a;font-size:12px;}
+
+/* MONTHLY / YEARLY */
+.report-tabs{display:flex;gap:6px;margin-bottom:14px;}
+.rep-tab{padding:7px 16px;border-radius:8px;border:1.5px solid #e2e8f0;background:#fff;font-size:12px;font-weight:700;color:#6b7a8a;cursor:pointer;transition:all 0.2s;}
+.rep-tab.active{border-color:#012a5b;background:#012a5b;color:#ffd200;}
+body.dark .rep-tab{background:#1a2340;border-color:#2a3a5c;color:#9aa3b0;}
+body.dark .rep-tab.active{border-color:#ffd200;background:#ffd200;color:#012a5b;}
+.rep-panel{display:none;}
+.rep-panel.active{display:block;}
+.rep-controls{display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap;}
+.rep-summary{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px;}
+@media(max-width:600px){.rep-summary{grid-template-columns:repeat(2,1fr);}}
+.rep-stat{background:#f8f9fc;border-radius:10px;padding:10px;text-align:center;}
+body.dark .rep-stat{background:#1a2340;}
+.rep-stat-num{font-size:20px;font-weight:800;color:#012a5b;}
+body.dark .rep-stat-num{color:#ffd200;}
+.rep-stat-lbl{font-size:9px;color:#6b7a8a;text-transform:uppercase;letter-spacing:0.4px;}
+.day-card{background:#f8f9fc;border-radius:10px;margin-bottom:8px;overflow:hidden;border:1px solid #eef0f5;}
+body.dark .day-card{background:#1a2340;border-color:#2a3a5c;}
+.day-card-head{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;cursor:pointer;transition:background 0.15s;}
+.day-card-head:hover{background:rgba(255,210,0,0.08);}
+.day-card-date{font-size:13px;font-weight:700;color:#012a5b;}
+body.dark .day-card-date{color:#e8eaf6;}
+.day-card-stats{display:flex;gap:10px;font-size:11px;}
+.day-card-body{display:none;padding:0 14px 12px;}
+.day-card-body.open{display:block;}
+.day-tbl{width:100%;border-collapse:collapse;font-size:11px;margin-top:8px;}
+.day-tbl th{background:#012a5b;color:#fff;padding:6px 10px;text-align:left;font-size:10px;}
+.day-tbl td{padding:6px 10px;border-bottom:1px solid #eef0f5;}
+body.dark .day-tbl td{border-bottom-color:#2a3a5c;color:#e8eaf6;}
+.day-tbl tr:hover td{background:rgba(255,210,0,0.06);}
+.month-row{display:grid;grid-template-columns:120px repeat(7,1fr);gap:6px;padding:9px 12px;background:#fff;border:1px solid #eef0f5;border-radius:9px;margin-bottom:5px;font-size:11px;align-items:center;}
+body.dark .month-row{background:#1a2340;border-color:#2a3a5c;color:#e8eaf6;}
+.month-row:hover{border-color:#ffd200;background:#fffbea;}
+body.dark .month-row:hover{background:rgba(255,210,0,0.05);}
+.month-row-hdr{display:grid;grid-template-columns:120px repeat(7,1fr);gap:6px;padding:7px 12px;background:#f0f4fa;border-radius:7px;margin-bottom:5px;font-size:10px;font-weight:700;color:#6b7a8a;text-transform:uppercase;letter-spacing:0.3px;}
+body.dark .month-row-hdr{background:#243050;color:#9aa3b0;}
+.rep-xls-btn{padding:8px 16px;border-radius:8px;border:none;background:#1d6f42;color:#fff;font-weight:700;font-size:12px;cursor:pointer;transition:all 0.2s;margin-top:10px;}
+.rep-xls-btn:hover{background:#165a35;transform:translateY(-1px);}
+
+/* FOOTER */
+.footer{text-align:center;padding:20px 24px;border-top:1px solid rgba(255,255,255,0.1);}
+.footer-title{font-size:13px;font-weight:800;color:#fff;letter-spacing:1px;text-transform:uppercase;margin-bottom:6px;}
+.footer-line{width:50px;height:2px;background:#ffd200;margin:0 auto 8px;border-radius:2px;}
+.footer-name{font-size:12px;color:rgba(255,255,255,0.7);margin-bottom:4px;}
+.footer-copy{font-size:11px;color:rgba(255,255,255,0.35);}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <div class="topbar-left">
+    <button class="icon-btn" id="menuBtn" onclick="toggleSidebar()">☰</button>
+    <div>
+      <div class="topbar-logo">✈ Lufthansa Cargo</div>
+      <div class="topbar-sub">Pre-Check Operational Dashboard</div>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <button class="icon-btn" id="darkBtn" onclick="toggleDark()" title="Toggle dark mode">🌙</button>
+  </div>
+</div>
+
+<!-- SIDEBAR -->
+<div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar()"></div>
+<div class="sidebar" id="sidebar">
+  <div class="sidebar-head">
+    <div class="sidebar-head-logo">✈ LUFTHANSA CARGO</div>
+    <div class="sidebar-head-sub">Pre-Check Operational Dashboard · v3.0</div>
+  </div>
+  <div class="sidebar-body">
+    <div class="sidebar-section-title">⬆ Upload Data</div>
+    <div class="sidebar-upload-card">
+      <div class="sidebar-upload-head">
+        <div class="sidebar-upload-icon" style="background:rgba(30,60,114,0.1);">✈</div>
+        <div><div class="sidebar-upload-title">FF List</div><div class="sidebar-upload-sub">Excel / CSV</div></div>
+      </div>
+      <input type="file" id="excelInput" accept=".xlsx,.xls,.csv" class="file-inp">
+      <button class="up-btn" id="uploadFFBtn">⬆ Upload FF Excel</button>
+    </div>
+    <div class="sidebar-upload-card">
+      <div class="sidebar-upload-head">
+        <div class="sidebar-upload-icon" style="background:rgba(0,138,0,0.1);">🌍</div>
+        <div><div class="sidebar-upload-title">Country Rules (TACT)</div><div class="sidebar-upload-sub">TACT Rules Excel</div></div>
+      </div>
+      <input type="file" id="tactFile" accept=".xlsx,.xls" class="file-inp">
+      <button class="up-btn" id="uploadTACTBtn">⬆ Upload TACT Excel</button>
+    </div>
+  </div>
+  <div class="sidebar-foot">
+    <span>Fayaque Saleem</span><span>v3.0 · Internal Use Only</span>
+  </div>
+</div>
+
+<!-- TABS -->
+<div class="main">
+<div class="tab-bar">
+  <button class="tab-btn active" id="tabFF" onclick="switchTab('ff',this)">✈ FF Search</button>
+  <button class="tab-btn" id="tabCountry" onclick="switchTab('country',this)">🌍 Country Rules</button>
+  <button class="tab-btn" id="tabAWB" onclick="switchTab('awb',this)">📋 AWB Tracker</button>
+  <button class="tab-btn" id="tabReport" onclick="switchTab('report',this)">📊 Reports</button>
+</div>
+
+<!-- ══ FF SEARCH ══ -->
+<div class="tab-panel active" id="tab-ff">
+  <div class="card">
+    <div class="card-title">🔍 Freight Forwarder Search</div>
+    <input class="ff-search-input" id="searchInput" type="search" placeholder="Search Freight Forwarder..." autocomplete="off">
+    <div style="font-size:10px;color:rgba(100,100,100,0.6);text-align:right;margin-top:4px;">Press <kbd style="background:#f0f4fa;padding:1px 5px;border-radius:3px;font-size:10px;">/</kbd> to focus · <kbd style="background:#f0f4fa;padding:1px 5px;border-radius:3px;font-size:10px;">Esc</kbd> to clear</div>
+    <div class="ff-toolbar">
+      <div class="ff-count" id="ffCount"></div>
+      <div class="ff-export-btns" id="ffExportBtns">
+        <button class="sm-btn green" onclick="exportFFExcel()">⬇ Excel</button>
+        <button class="sm-btn red" onclick="exportFFPDF()">⬇ PDF</button>
+      </div>
+    </div>
+    <div class="ff-spinner" id="ffSpinner"><div class="spinner"></div><div style="font-size:11px;color:#6b7a8a;font-weight:600;">Searching...</div></div>
+    <div class="ff-results-box" id="ffResults"><div style="padding:16px;text-align:center;color:#6b7a8a;font-size:13px;">Upload FF list and start searching</div></div>
+  </div>
+  <div class="coll">
+    <div class="coll-head" onclick="toggleColl('ngo')"><span>If either the Shipper or Consignee is a NGO</span><span id="ngoArrow">▼</span></div>
+    <div class="coll-body" id="ngo">
+      <b>Acceptable shipment descriptions:</b>
+      <ul><li>Medical relief goods</li><li>Medical equipment</li><li>Medicines</li><li>Vaccines</li><li>Humanitarian aid</li><li>Humanitarian goods <b>(Not acceptable if Consignee is a ship)</b></li></ul>
+      <b>List of NGOs:</b>
+      <ol><li>Action Against Hunger</li><li>Action Contre La Faim (ACF)</li><li>CARE</li><li>Catholic Relief Services (CRS)</li><li>Concern</li><li>Danish Refugee Council (DRC)</li><li>Doctors Without Borders / Ärzte ohne Grenzen</li><li>FAO</li><li>International Committee of the Red Cross</li><li>International Federation of the Red Cross and Red Crescent Societies</li><li>International Medical Corps (IMC)</li><li>International Rescue Committee (IRC)</li><li>Islamic Relief Worldwide</li><li>Médecins Sans Frontières (MSF) Holland</li><li>Mercy Corps</li><li>Norwegian Refugee Council (NRC)</li><li>OCHA</li><li>Oxfam</li><li>Save the Children</li><li>UNHCR</li><li>UNICEF</li><li>WFP</li><li>WHO</li><li>World Vision</li></ol>
+    </div>
+  </div>
+  <div class="coll">
+    <div class="coll-head" onclick="toggleColl('direct')"><span>In Case of Direct Shipment</span><span id="directArrow">▼</span></div>
+    <div class="coll-body" id="direct">
+      <b>When shipment is booked under SCC: PER, HUM, AVI, AVP, ETO, MAL, LHO</b>
+      <div style="color:red;font-weight:700;margin:6px 0;">FF IS ACCEPTABLE EVEN IN DIRECT SHIPMENTS</div>
+      <ul><li>Exhibition material / Event Material / Marketing Material</li><li>Empty package</li><li>Empty Credo / Empty box / Empty Pharmaceutical box</li><li>Empty dry shipper</li><li>Computer parts</li><li>Brochures, Catalogs, Printed matter</li><li>Office supplies</li><li>Stationery, Pens</li><li>Integrated circuit</li><li>Bulb</li><li>Headphone</li><li>Transistor</li><li>MicroChips/Chips</li><li>Mails</li><li>Phone</li><li>Documents, Paper, Newspaper</li><li>Promotional Goods/Items, Advertising Material</li><li>INTERGRATOR CARGO (Only when ZXY is present in SCC)</li><li>Painting, Sculpture and Artworks</li></ul>
+    </div>
+  </div>
+</div>
+
+<!-- ══ COUNTRY RULES ══ -->
+<div class="tab-panel" id="tab-country">
+  <div class="card">
+    <div class="card-title">🌍 Country Rules Search (TACT)</div>
+    <div class="tact-success" id="tactSuccess"></div>
+    <input class="cr-search" id="countryInput" type="search" placeholder="SEARCH COUNTRY CODE OR NAME" autocomplete="off">
+    <div class="cr-result" id="crResult"></div>
+  </div>
+</div>
+
+<!-- ══ AWB TRACKER ══ -->
+<div class="tab-panel" id="tab-awb">
+  <div class="awb-stats">
+    <div class="awb-stat" style="background:rgba(255,255,255,0.12);">
+      <div class="awb-stat-num" style="color:#fff;" id="awbTotal">0</div>
+      <div class="awb-stat-lbl">Total AWBs</div>
+    </div>
+    <div class="awb-stat" style="background:rgba(0,138,0,0.2);">
+      <div class="awb-stat-num" style="color:#69f0ae;" id="awbPass">0</div>
+      <div class="awb-stat-lbl">Pass</div>
+    </div>
+    <div class="awb-stat" style="background:rgba(204,0,0,0.2);">
+      <div class="awb-stat-num" style="color:#ff6b6b;" id="awbFail">0</div>
+      <div class="awb-stat-lbl">Fail</div>
+    </div>
+  </div>
+
+  <div class="awb-layout">
+    <!-- LEFT: ENTRY -->
+    <div>
+      <div class="card">
+        <div class="card-title">📋 AWB Entry</div>
+        <div class="two-col">
+          <div><div class="field-lbl">Date</div><input class="field-inp" type="date" id="awbDate"></div>
+          <div><div class="field-lbl">Shift</div>
+            <select class="field-inp" id="awbShift">
+              <option value="ES">ES — Early Shift</option>
+              <option value="MS">MS — Middle Shift</option>
+              <option value="AS">AS — Afternoon Shift</option>
+              <option value="NS">NS — Night Shift</option>
+            </select>
+          </div>
+        </div>
+        <div class="field-lbl">AWB Number</div>
+        <div class="fail-alert" id="failAlert">⚠ High fail count! Please review entries.</div>
+        <div class="dup-warn" id="dupWarn">⚠ This AWB is already in the list!</div>
+        <input class="awb-num-inp" type="text" id="awbInput" placeholder="020-12345678" oninput="checkDup()" maxlength="14">
+        <div class="pf-btns">
+          <button class="pass-btn" onclick="addAWB('pass')">✓ PASS</button>
+          <button class="fail-btn" onclick="addAWB('fail')">✗ FAIL</button>
+        </div>
+        <div class="optional-grid">
+          <div class="opt-card">
+            <div class="opt-title">HAWB Details</div>
+            <div class="opt-row"><input type="checkbox" id="hawbToggle" onchange="toggleHAWB()"><label for="hawbToggle">Contains HAWB?</label></div>
+            <div id="hawbDetails" style="display:none;">
+              <div class="hawb-count-row">
+                <span style="font-size:10px;color:#6b7a8a;">Count:</span>
+                <input class="hawb-count-inp" type="number" id="hawbCount" min="1" placeholder="e.g.3">
+              </div>
+              <div class="cargo-btns">
+                <button class="cargo-btn" id="btnBUP" onclick="toggleCargo('BUP')">BUP</button>
+                <button class="cargo-btn" id="btnULD" onclick="toggleCargo('ULD')">ULD</button>
+                <button class="cargo-btn" id="btnMMD" onclick="toggleCargo('MMD')">MMD</button>
+              </div>
+            </div>
+          </div>
+          <div class="opt-card">
+            <div class="opt-title">Compliance</div>
+            <div class="opt-row"><input type="checkbox" id="eformCheck"><label for="eformCheck">e-Form Filled</label></div>
+            <div class="opt-row"><input type="checkbox" id="adaptCheck"><label for="adaptCheck">Booking Adaptation</label></div>
+          </div>
+        </div>
+        <div class="hint">Type AWB → click PASS or FAIL · Enter key supported</div>
+      </div>
+    </div>
+
+    <!-- RIGHT: LIST -->
+    <div>
+      <div class="card">
+        <div class="card-title">📋 AWB List</div>
+        <div class="awb-list-toolbar">
+          <input class="awb-srch" type="search" id="awbSearch" placeholder="Search AWB..." oninput="renderList()">
+          <button class="f-btn active" onclick="setFilter('all',this)">All</button>
+          <button class="f-btn pf" onclick="setFilter('pass',this)">✓ Pass</button>
+          <button class="f-btn ff" onclick="setFilter('fail',this)">✗ Fail</button>
+        </div>
+        <div class="list-hdr"><div>#</div><div>AWB / Details</div><div>Status</div><div>Adapt.</div><div>Actions</div></div>
+        <div id="awbList"><div class="empty-msg">No AWBs added yet.</div></div>
+        <div class="bot-btns">
+          <button class="clr-btn" onclick="clearShift()">🗑 End Shift</button>
+          <button class="xls-btn" onclick="exportDaily(false)">⬇ Export Excel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ REPORTS ══ -->
+<div class="tab-panel" id="tab-report">
+  <div class="card">
+    <div class="report-tabs">
+      <button class="rep-tab active" onclick="switchReport('monthly',this)">📅 Monthly</button>
+      <button class="rep-tab" onclick="switchReport('yearly',this)">📆 Yearly</button>
+    </div>
+
+    <!-- MONTHLY -->
+    <div class="rep-panel active" id="rep-monthly">
+      <div class="rep-controls">
+        <div><div class="field-lbl">Select Month</div><select class="field-inp" style="width:160px;" id="monthSel" onchange="renderMonthly()"></select></div>
+        <button class="rep-xls-btn" onclick="exportMonthlyExcel()">⬇ Export Monthly Excel</button>
+      </div>
+      <div class="rep-summary" id="monthlySummary"></div>
+      <div id="monthlyDays"></div>
+    </div>
+
+    <!-- YEARLY -->
+    <div class="rep-panel" id="rep-yearly">
+      <div class="rep-controls">
+        <div><div class="field-lbl">Select Year</div><select class="field-inp" style="width:120px;" id="yearSel" onchange="renderYearly()"></select></div>
+        <button class="rep-xls-btn" onclick="exportYearlyExcel()">⬇ Export Yearly Excel</button>
+      </div>
+      <div class="rep-summary" id="yearlySummary"></div>
+      <div class="month-row-hdr"><div>Month</div><div>Total</div><div>Pass</div><div>Fail</div><div>HAWB</div><div>BUP</div><div>ULD</div><div>MMD</div></div>
+      <div id="yearlyRows"></div>
+    </div>
+  </div>
+</div>
+
+</div><!-- /main -->
+
+<div class="footer">
+  <div class="footer-title">Pre-Check Operational Dashboard</div>
+  <div class="footer-line"></div>
+  <div class="footer-name">✦ Developed &amp; Maintained by <strong style="color:#fff;">Fayaque Saleem</strong> ✦</div>
+  <div class="footer-copy">© 2026 · Internal Use Only · Lufthansa Cargo · v3.0</div>
+</div>
+</div><!-- /app -->
+
+<script>
+/* ══ DARK MODE ══ */
+function toggleDark(){document.body.classList.toggle('dark');const d=document.body.classList.contains('dark');document.getElementById('darkBtn').textContent=d?'☀️':'🌙';localStorage.setItem('lh_theme',d?'dark':'light');}
+if(localStorage.getItem('lh_theme')==='dark'){document.body.classList.add('dark');document.getElementById('darkBtn').textContent='☀️';}
+
+/* ══ SIDEBAR ══ */
+function toggleSidebar(){document.getElementById('sidebar').classList.toggle('open');document.getElementById('sidebarOverlay').classList.toggle('show');}
+
+/* ══ TABS ══ */
+function switchTab(t,btn){document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));document.getElementById('tab-'+t).classList.add('active');btn.classList.add('active');if(t==='report'){populateSelectors();renderMonthly();}}
+function switchReport(t,btn){document.querySelectorAll('.rep-panel').forEach(p=>p.classList.remove('active'));document.querySelectorAll('.rep-tab').forEach(b=>b.classList.remove('active'));document.getElementById('rep-'+t).classList.add('active');btn.classList.add('active');if(t==='monthly')renderMonthly();else renderYearly();}
+
+/* ══ COLLAPSIBLES ══ */
+function toggleColl(id){const b=document.getElementById(id);const a=document.getElementById(id+'Arrow');const open=b.style.display==='block';b.style.display=open?'none':'block';if(a)a.textContent=open?'▼':'▲';}
+
+/* ══ KEYBOARD ══ */
+document.addEventListener('keydown',e=>{const si=document.getElementById('searchInput');if(e.key==='/'&&document.activeElement!==si&&document.getElementById('tab-ff').classList.contains('active')){e.preventDefault();si.focus();si.select();}if(e.key==='Escape'&&document.activeElement===si){si.value='';si.blur();si.dispatchEvent(new Event('input'));}if(e.key==='Enter'&&document.activeElement===document.getElementById('awbInput')){document.getElementById('awbInput').blur();}});
+
+/* ══ FF SEARCH ══ */
+let ffList=[],ffResults=[];
+const FF_KEY='ff_forwarders_v4';
+function norm(s){return(s||'').toString().toLowerCase().replace(/&/g,'and').replace(/\bltd\b/g,'limited').replace(/[\s~`!@#$%^&*()_\-+=\[\]{}\\|;:'",.<>\/?]/g,'').trim();}
+function hl(text,q){if(!q)return text;const w=q.trim().split(/\s+/).filter(Boolean);const e=w.map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|');return text.replace(new RegExp(`(${e})`,'gi'),'<mark>$1</mark>');}
+(function(){const r=localStorage.getItem(FF_KEY);if(r){const d=JSON.parse(r);ffList=d.map(i=>({name:i.name,lower:norm(i.name),category:i.category||''}));if(ffList.length)alert('FF list loaded. Upload only to replace.');}})();
+document.getElementById('uploadFFBtn').onclick=()=>{if(localStorage.getItem(FF_KEY)&&ffList.length>0&&!confirm('Replace existing FF list?'))return;const f=document.getElementById('excelInput').files[0];if(!f)return;const r=new FileReader();r.onload=e=>{const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});let rows=[];wb.SheetNames.forEach(s=>rows=rows.concat(XLSX.utils.sheet_to_json(wb.Sheets[s],{header:1})));const seen=new Set();ffList=[];rows.forEach(r=>{if(r[0]){const n=norm(r[0]);if(!seen.has(n)){seen.add(n);ffList.push({name:r[0].toString().trim(),lower:n,category:r[1]||''});}}});localStorage.setItem(FF_KEY,JSON.stringify(ffList));alert(`✔ ${ffList.length} FF uploaded!`);toggleSidebar();};r.readAsArrayBuffer(f);};
+let ffTimer=null;
+document.getElementById('searchInput').addEventListener('input',()=>{
+  const raw=document.getElementById('searchInput').value.trim();const q=norm(raw);
+  const box=document.getElementById('ffResults');const cnt=document.getElementById('ffCount');const exp=document.getElementById('ffExportBtns');const spin=document.getElementById('ffSpinner');
+  box.innerHTML='';cnt.textContent='';exp.classList.remove('show');ffResults=[];spin.classList.remove('show');clearTimeout(ffTimer);
+  if(!raw){box.innerHTML='<div style="padding:16px;text-align:center;color:#6b7a8a;font-size:13px;">Upload FF list and start searching</div>';return;}
+  if(!ffList.length){box.innerHTML='<div style="padding:16px;text-align:center;color:#cc0000;font-weight:700;font-size:13px;">⚠ No FF list uploaded.</div>';return;}
+  spin.classList.add('show');
+  ffTimer=setTimeout(()=>{
+    spin.classList.remove('show');
+    const qw=q.split(/\s+/).filter(Boolean);
+    const sc=ffList.map(i=>{let s=0;if(i.lower===q)s=3;else if(i.lower.startsWith(q))s=2;else if(qw.every(w=>i.lower.includes(w)))s=1.5;else if(i.lower.includes(q))s=1;return{...i,s};}).filter(i=>i.s>0).sort((a,b)=>b.s-a.s);
+    if(!sc.length){box.innerHTML='<div class="ff-status not-available">❌ Freight Forwarder Not Available</div>';cnt.textContent='0 results';return;}
+    ffResults=sc;cnt.textContent=`${sc.length} result${sc.length>1?'s':''} found`;exp.classList.add('show');
+    const top=sc[0];const st=document.createElement('div');st.className='ff-status '+(top.category?'exempted':'available');st.textContent=top.category?`⚡ Exempted for ${top.category}`:'✔ Freight Forwarder Available';box.appendChild(st);
+    const exact=sc.filter(i=>i.s===3),partial=sc.filter(i=>i.s<3);
+    if(exact.length){const d=document.createElement('div');d.className='sec-div';d.textContent='Exact Match';box.appendChild(d);exact.forEach((it,idx)=>box.appendChild(mkFFRow(it,idx,raw,true)));}
+    if(partial.length){const d=document.createElement('div');d.className='sec-div';d.textContent='Partial Matches';box.appendChild(d);partial.forEach((it,idx)=>box.appendChild(mkFFRow(it,exact.length+idx,raw,false)));}
+  },200);
+});
+function mkFFRow(it,idx,raw,isExact){const d=document.createElement('div');d.className='ff-result-item'+(isExact?' exact':'');const l=document.createElement('div');l.style.cssText='display:flex;align-items:center;gap:8px;flex:1;';const n=document.createElement('div');n.className='result-num';n.textContent=idx+1;const nm=document.createElement('div');nm.innerHTML=hl(it.name,raw);l.appendChild(n);l.appendChild(nm);d.appendChild(l);const rb=document.createElement('div');rb.style.cssText='display:flex;gap:5px;';if(isExact){const b=document.createElement('div');b.className='badge best';b.textContent='✓ Best Match';rb.appendChild(b);}if(it.category){const b=document.createElement('div');b.className='badge cat';b.textContent=it.category;rb.appendChild(b);}d.appendChild(rb);return d;}
+function exportFFExcel(){if(!ffResults.length)return;const q=document.getElementById('searchInput').value.trim();const data=[['#','Name','Category','Status'],...ffResults.map((i,x)=>[x+1,i.name,i.category||'',i.category?'Exempted':'Available'])];const ws=XLSX.utils.aoa_to_sheet(data);ws['!cols']=[{wch:5},{wch:50},{wch:20},{wch:15}];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Results');XLSX.writeFile(wb,`FF_${q}_${new Date().toISOString().slice(0,10)}.xlsx`);}
+function exportFFPDF(){if(!ffResults.length)return;const q=document.getElementById('searchInput').value.trim();const rows=ffResults.map((it,idx)=>`<tr><td>${idx+1}</td><td>${it.name}</td><td>${it.category||'—'}</td><td style="color:${it.category?'#ff6600':'#008a00'};font-weight:700;">${it.category?'Exempted':'Available'}</td></tr>`).join('');const html=`<!DOCTYPE html><html><head><meta charset="utf-8"/><style>body{font-family:Arial,sans-serif;padding:30px;color:#012a5b;}table{width:100%;border-collapse:collapse;font-size:13px;}th{background:#1e3c72;color:#fff;padding:8px 12px;text-align:left;}td{padding:8px 12px;border-bottom:1px solid #eee;}</style></head><body><h2>✈ Lufthansa Cargo — FF Search: "${q}"</h2><table><thead><tr><th>#</th><th>Name</th><th>Category</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table><p style="font-size:11px;color:#aaa;margin-top:20px;">Pre-Check Dashboard · Fayaque Saleem · 2026</p></body></html>`;const w=window.open('','_blank');w.document.write(html);w.document.close();w.focus();setTimeout(()=>w.print(),500);}
+
+/* ══ COUNTRY RULES ══ */
+let countryRules=[];const TACT_KEY='TACT_countryRules';
+(function(){const s=localStorage.getItem(TACT_KEY);if(s){countryRules=JSON.parse(s);if(countryRules.length){const m=document.getElementById('tactSuccess');m.textContent=`✅ TACT loaded (${countryRules.length} countries)`;m.style.display='block';setTimeout(()=>m.style.display='none',3000);}}})();
+document.getElementById('uploadTACTBtn').onclick=()=>{const f=document.getElementById('tactFile').files[0];if(!f)return;const r=new FileReader();r.onload=ev=>{const wb=XLSX.read(ev.target.result,{type:'binary'});const sh=wb.Sheets[wb.SheetNames[0]];const rows=XLSX.utils.sheet_to_json(sh,{defval:''});countryRules=rows.map(r=>({country:r['COUNTRY']?.trim()||'',code:r['COUNTRY CODE']?.trim()||'',mandatory:r["WHAT'S MANDATORY"]?.trim()||'',remarks:r[' EXTRA REMARKS']?.trim()||'',city:r['CITY NAME AS COUNTRY NAME']?.trim()||'',shipper:r['SHIPPER SIDE REQUIREMENT']?.trim()||''}));localStorage.setItem(TACT_KEY,JSON.stringify(countryRules));toggleSidebar();const m=document.getElementById('tactSuccess');m.textContent=`✅ TACT uploaded (${countryRules.length} countries)`;m.style.display='block';setTimeout(()=>m.style.display='none',3000);};r.readAsBinaryString(f);};
+document.getElementById('countryInput').addEventListener('input',e=>{const q=e.target.value.trim().toUpperCase();const box=document.getElementById('crResult');if(!q){box.classList.remove('show');box.innerHTML='';return;}if(!countryRules.length){box.innerHTML='<div class="cr-no-result">⚠ No TACT rules uploaded.</div>';box.classList.add('show');return;}const m=countryRules.find(c=>c.code.toUpperCase()===q||c.country.toUpperCase()===q);if(!m){box.innerHTML=`<div class="cr-no-result">❌ No results for "${q}"</div>`;box.classList.add('show');return;}const hdr=m.country&&m.code?`${m.country} (${m.code})`:m.country||m.code||'Unknown';const mf=[...new Set(m.mandatory.split(',').map(x=>x.trim()).filter(Boolean))];box.innerHTML=`<h2>🌍 ${hdr}</h2><div class="cr-sec-title">Mandatory Fields</div><ul class="mand-list">${mf.length?mf.map(x=>{let ic='✔️';if(x.toUpperCase().includes('POSTAL'))ic='🏤';else if(x.toUpperCase().includes('TELEPHONE'))ic='📞';return`<li>${ic} ${x.toUpperCase()}</li>`;}).join(''):'<li>None specified</li>'}</ul>${m.city?`<div class="info-row"><span class="info-label">🏙 City as Country Name:</span><span class="info-value">${m.city}</span></div>`:''}${m.remarks?`<div class="info-row"><span class="info-label">📝 Extra Remarks:</span><span class="info-value">${m.remarks}</span></div>`:''}${m.shipper?`<div class="info-row"><span class="info-label">📦 Shipper Requirement:</span><span class="info-value">${m.shipper}</span></div>`:''}`;box.classList.add('show');});
+
+/* ══ AWB TRACKER ══ */
+let awbs=JSON.parse(localStorage.getItem('awb_v3')||'[]');
+let awbFilter='all',awbEditIdx=-1,cargo=[];
+const AWB_KEY='awb_v3';
+document.getElementById('awbDate').value=new Date().toISOString().split('T')[0];
+
+function toggleHAWB(){document.getElementById('hawbDetails').style.display=document.getElementById('hawbToggle').checked?'block':'none';}
+function toggleCargo(t){const b=document.getElementById('btn'+t);if(cargo.includes(t)){cargo=cargo.filter(c=>c!==t);b.classList.remove('sel');}else{cargo.push(t);b.classList.add('sel');}}
+function checkDup(){const v=document.getElementById('awbInput').value.trim().toUpperCase();document.getElementById('dupWarn').style.display=awbs.some(a=>a.awb===v)?'block':'none';}
+
+function addAWB(status){
+  const awb=document.getElementById('awbInput').value.trim().toUpperCase();
+  if(!awb){document.getElementById('awbInput').focus();return;}
+  if(awbs.some((a,i)=>a.awb===awb&&i!==awbEditIdx)){document.getElementById('dupWarn').style.display='block';return;}
+  const shift=document.getElementById('awbShift').value;
+  const date=document.getElementById('awbDate').value;
+  const time=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+  const hasHawb=document.getElementById('hawbToggle').checked;
+  const hawbCount=hasHawb?(parseInt(document.getElementById('hawbCount').value)||0):0;
+  const cargoTypes=hasHawb?[...cargo]:[];
+  const eform=document.getElementById('eformCheck').checked;
+  const adapt=document.getElementById('adaptCheck').checked;
+  const entry={awb,status,shift,date,time,hawbCount,cargoTypes,eform,adapt};
+  if(awbEditIdx>=0){awbs[awbEditIdx]=entry;awbEditIdx=-1;}else awbs.unshift(entry);
+  localStorage.setItem(AWB_KEY,JSON.stringify(awbs));
+  // reset
+  document.getElementById('awbInput').value='';
+  document.getElementById('dupWarn').style.display='none';
+  document.getElementById('hawbToggle').checked=false;
+  document.getElementById('hawbDetails').style.display='none';
+  document.getElementById('hawbCount').value='';
+  document.getElementById('eformCheck').checked=false;
+  document.getElementById('adaptCheck').checked=false;
+  cargo=[];['BUP','ULD','MMD'].forEach(c=>document.getElementById('btn'+c).classList.remove('sel'));
+  document.getElementById('awbInput').focus();
+  awbUpdateAll();
+}
+
+function awbUpdateAll(){
+  const t=awbs.length,p=awbs.filter(a=>a.status==='pass').length,f=awbs.filter(a=>a.status==='fail').length;
+  document.getElementById('awbTotal').textContent=t;
+  document.getElementById('awbPass').textContent=p;
+  document.getElementById('awbFail').textContent=f;
+  document.getElementById('failAlert').style.display=(f>=3&&t>0&&f/t>0.3)?'block':'none';
+  renderList();
+}
+
+function setFilter(f,btn){awbFilter=f;document.querySelectorAll('.f-btn').forEach(b=>b.classList.remove('active'));btn.classList.add('active');renderList();}
+
+function renderList(){
+  const q=document.getElementById('awbSearch').value.trim().toUpperCase();
+  let list=awbs;
+  if(awbFilter!=='all')list=list.filter(a=>a.status===awbFilter);
+  if(q)list=list.filter(a=>a.awb.includes(q));
+  const box=document.getElementById('awbList');
+  if(!list.length){box.innerHTML='<div class="empty-msg">No AWBs found.</div>';return;}
+  box.innerHTML=list.map((a,di)=>{
+    const i=awbs.indexOf(a);
+    const badges=[];
+    if(a.hawbCount>0)badges.push(`<span class="mbadge hawb">HAWB:${a.hawbCount}</span>`);
+    if(a.cargoTypes&&a.cargoTypes.length)a.cargoTypes.forEach(c=>badges.push(`<span class="mbadge ${c.toLowerCase()}">${c}</span>`));
+    if(a.eform)badges.push(`<span class="mbadge eform">e-Form</span>`);
+    const adaptTxt=a.adapt?'✓':'—';
+    return`<div class="awb-row">
+      <div class="awb-serial">${di+1}</div>
+      <div><div class="awb-num-cell">${a.awb}</div>${badges.length?`<div class="awb-meta">${badges.join('')}</div>`:''}</div>
+      <div><span class="st-pill ${a.status}" onclick="flipStatus(${i})">${a.status.toUpperCase()}</span></div>
+      <div style="font-size:11px;font-weight:700;color:${a.adapt?'#008a00':'#aaa'};">${adaptTxt}</div>
+      <div class="row-acts"><button class="edit-b" onclick="editAWB(${i})">✏</button><button class="del-b" onclick="delAWB(${i})">✕</button></div>
+    </div>`;
+  }).join('');
+}
+
+function flipStatus(i){awbs[i].status=awbs[i].status==='pass'?'fail':'pass';localStorage.setItem(AWB_KEY,JSON.stringify(awbs));awbUpdateAll();}
+function editAWB(i){awbEditIdx=i;const a=awbs[i];document.getElementById('awbInput').value=a.awb;document.getElementById('awbShift').value=a.shift;if(a.hawbCount>0){document.getElementById('hawbToggle').checked=true;document.getElementById('hawbDetails').style.display='block';document.getElementById('hawbCount').value=a.hawbCount;}cargo=[...(a.cargoTypes||[])];cargo.forEach(c=>document.getElementById('btn'+c).classList.add('sel'));document.getElementById('eformCheck').checked=a.eform||false;document.getElementById('adaptCheck').checked=a.adapt||false;document.getElementById('awbInput').focus();}
+function delAWB(i){if(confirm('Delete AWB '+awbs[i].awb+'?')){awbs.splice(i,1);localStorage.setItem(AWB_KEY,JSON.stringify(awbs));awbUpdateAll();}}
+
+function clearShift(){
+  if(!confirm('Shift ended?\n\nOK = Export Excel then clear today\'s entries\nCancel = Go back'))return;
+  exportDaily(true);
+  setTimeout(()=>{const d=document.getElementById('awbDate').value;awbs=awbs.filter(a=>a.date!==d);localStorage.setItem(AWB_KEY,JSON.stringify(awbs));awbUpdateAll();},600);
+}
+
+function exportDaily(silent){
+  const shift=document.getElementById('awbShift').value;
+  const rawDate=document.getElementById('awbDate').value;
+  const p=rawDate.split('-');const date=`${parseInt(p[2])}/${parseInt(p[1])}/${p[0]}`;
+  const todayAWBs=awbs.filter(a=>a.date===rawDate);
+  if(!todayAWBs.length){if(!silent)alert('No AWBs to export!');return;}
+  const passA=todayAWBs.filter(a=>a.status==='pass');
+  const failA=todayAWBs.filter(a=>a.status==='fail');
+  const maxR=Math.max(passA.length,failA.length);
+  // SHEET 1: Summary
+  const sum=[[shift,date,''],['','PASS','FAIL'],['',todayAWBs.length,''],['',passA.length,failA.length]];
+  for(let i=0;i<maxR;i++){sum.push(['',(passA[i]?passA[i].awb:''),(failA[i]?failA[i].awb:'')]);}
+  const ws1=XLSX.utils.aoa_to_sheet(sum);
+  ws1['!cols']=[{wch:12},{wch:20},{wch:20}];
+  if(ws1['A1'])ws1['A1'].s={fill:{fgColor:{rgb:'05164D'}},font:{color:{rgb:'FFFFFF'},bold:true}};
+  if(ws1['B2'])ws1['B2'].s={fill:{fgColor:{rgb:'008A00'}},font:{color:{rgb:'FFFFFF'},bold:true},alignment:{horizontal:'center'}};
+  if(ws1['C2'])ws1['C2'].s={fill:{fgColor:{rgb:'CC0000'}},font:{color:{rgb:'FFFFFF'},bold:true},alignment:{horizontal:'center'}};
+  if(ws1['B3'])ws1['B3'].s={font:{bold:true},alignment:{horizontal:'center'}};
+  if(ws1['B4'])ws1['B4'].s={font:{bold:true,color:{rgb:'008A00'}},alignment:{horizontal:'center'}};
+  if(ws1['C4'])ws1['C4'].s={font:{bold:true,color:{rgb:'CC0000'}},alignment:{horizontal:'center'}};
+  // SHEET 2: Detail
+  const det=[['AWB','Status','Shift','e-Form','Adaptation','HAWB Count','BUP','ULD','MMD']];
+  todayAWBs.forEach(a=>{det.push([a.awb,a.status.toUpperCase(),a.shift,a.eform?'YES':'NO',a.adapt?'YES':'NO',a.hawbCount||0,(a.cargoTypes||[]).includes('BUP')?'YES':'NO',(a.cargoTypes||[]).includes('ULD')?'YES':'NO',(a.cargoTypes||[]).includes('MMD')?'YES':'NO']);});
+  const ws2=XLSX.utils.aoa_to_sheet(det);
+  ws2['!cols']=[{wch:18},{wch:10},{wch:8},{wch:10},{wch:14},{wch:12},{wch:8},{wch:8},{wch:8}];
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws1,'Summary');
+  XLSX.utils.book_append_sheet(wb,ws2,'Detail');
+  XLSX.writeFile(wb,`AWB_${shift}_${rawDate}.xlsx`);
+}
+
+/* ══ REPORTS ══ */
+function populateSelectors(){
+  const months=new Set(awbs.map(a=>a.date?a.date.slice(0,7):'').filter(Boolean));
+  const years=new Set(awbs.map(a=>a.date?a.date.slice(0,4):'').filter(Boolean));
+  const now=new Date();
+  for(let i=0;i<12;i++){const d=new Date(now.getFullYear(),now.getMonth()-i,1);months.add(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`);}
+  for(let y=now.getFullYear();y>=now.getFullYear()-3;y--)years.add(String(y));
+  const ms=document.getElementById('monthSel');ms.innerHTML='';[...months].sort().reverse().forEach(m=>{const d=new Date(m+'-01');ms.innerHTML+=`<option value="${m}">${d.toLocaleDateString('en-GB',{month:'long',year:'numeric'})}</option>`;});
+  const ys=document.getElementById('yearSel');ys.innerHTML='';[...years].sort().reverse().forEach(y=>{ys.innerHTML+=`<option value="${y}">${y}</option>`;});
+}
+
+function renderMonthly(){
+  const month=document.getElementById('monthSel').value;
+  if(!month)return;
+  const f=awbs.filter(a=>a.date&&a.date.startsWith(month));
+  const sumBox=document.getElementById('monthlySummary');
+  const daysBox=document.getElementById('monthlyDays');
+  if(!f.length){sumBox.innerHTML='<div class="empty-msg" style="grid-column:1/-1;">No data for this month.</div>';daysBox.innerHTML='';return;}
+  const pass=f.filter(a=>a.status==='pass').length,fail=f.filter(a=>a.status==='fail').length;
+  const hawbTotal=f.reduce((s,a)=>s+(a.hawbCount||0),0);
+  const bup=f.filter(a=>(a.cargoTypes||[]).includes('BUP')).length;
+  const uld=f.filter(a=>(a.cargoTypes||[]).includes('ULD')).length;
+  const mmd=f.filter(a=>(a.cargoTypes||[]).includes('MMD')).length;
+  const eform=f.filter(a=>a.eform).length;
+  const adapt=f.filter(a=>a.adapt).length;
+  sumBox.innerHTML=`
+    <div class="rep-stat"><div class="rep-stat-num">${f.length}</div><div class="rep-stat-lbl">Total AWBs</div></div>
+    <div class="rep-stat" style="background:#f0fff4;"><div class="rep-stat-num" style="color:#008a00;">${pass}</div><div class="rep-stat-lbl">Pass</div></div>
+    <div class="rep-stat" style="background:#fff5f5;"><div class="rep-stat-num" style="color:#cc0000;">${fail}</div><div class="rep-stat-lbl">Fail</div></div>
+    <div class="rep-stat" style="background:#e8f4ff;"><div class="rep-stat-num" style="color:#0066cc;">${hawbTotal}</div><div class="rep-stat-lbl">Total HAWB</div></div>
+    <div class="rep-stat"><div class="rep-stat-num">${bup}</div><div class="rep-stat-lbl">BUP</div></div>
+    <div class="rep-stat"><div class="rep-stat-num">${uld}</div><div class="rep-stat-lbl">ULD</div></div>
+    <div class="rep-stat"><div class="rep-stat-num">${mmd}</div><div class="rep-stat-lbl">MMD</div></div>
+    <div class="rep-stat"><div class="rep-stat-num">${eform}</div><div class="rep-stat-lbl">e-Form</div></div>`;
+  // Daily breakdown
+  const days=[...new Set(f.map(a=>a.date))].sort().reverse();
+  daysBox.innerHTML=days.map(day=>{
+    const da=f.filter(a=>a.date===day);
+    const dp=da.filter(a=>a.status==='pass').length,df=da.filter(a=>a.status==='fail').length;
+    const dh=da.reduce((s,a)=>s+(a.hawbCount||0),0);
+    const dp2=new Date(day).toLocaleDateString('en-GB',{weekday:'short',day:'2-digit',month:'short'});
+    const rows=da.map(a=>{const b=[];if(a.hawbCount>0)b.push(`HAWB:${a.hawbCount}`);if(a.cargoTypes&&a.cargoTypes.length)b.push(a.cargoTypes.join(','));if(a.eform)b.push('e-Form');if(a.adapt)b.push('Adapt');return`<tr><td>${a.awb}</td><td style="color:${a.status==='pass'?'#008a00':'#cc0000'};font-weight:700;">${a.status.toUpperCase()}</td><td>${a.shift}</td><td>${b.join(' | ')||'—'}</td></tr>`;}).join('');
+    return`<div class="day-card">
+      <div class="day-card-head" onclick="toggleDay('${day}')">
+        <div class="day-card-date">${dp2}</div>
+        <div class="day-card-stats">
+          <span style="color:#6b7a8a;">Total: <b>${da.length}</b></span>
+          <span style="color:#008a00;">Pass: <b>${dp}</b></span>
+          <span style="color:#cc0000;">Fail: <b>${df}</b></span>
+          ${dh>0?`<span style="color:#0066cc;">HAWB: <b>${dh}</b></span>`:''}
+          <button onclick="event.stopPropagation();exportDayExcel('${day}')" style="padding:3px 8px;border-radius:5px;border:none;background:#1d6f42;color:#fff;font-size:10px;font-weight:700;cursor:pointer;">⬇</button>
+        </div>
+      </div>
+      <div class="day-card-body" id="day_${day}">
+        <table class="day-tbl"><thead><tr><th>AWB</th><th>Status</th><th>Shift</th><th>Details</th></tr></thead><tbody>${rows}</tbody></table>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function toggleDay(d){const b=document.getElementById('day_'+d);b.classList.toggle('open');}
+
+function exportDayExcel(day){
+  const da=awbs.filter(a=>a.date===day);if(!da.length)return;
+  const p=day.split('-');const date=`${parseInt(p[2])}/${parseInt(p[1])}/${p[0]}`;
+  const passA=da.filter(a=>a.status==='pass'),failA=da.filter(a=>a.status==='fail');
+  const maxR=Math.max(passA.length,failA.length);
+  const shift=da[0]?.shift||'';
+  const sum=[[shift,date,''],['','PASS','FAIL'],['',da.length,''],['',passA.length,failA.length]];
+  for(let i=0;i<maxR;i++)sum.push(['',(passA[i]?passA[i].awb:''),(failA[i]?failA[i].awb:'')]);
+  const ws1=XLSX.utils.aoa_to_sheet(sum);ws1['!cols']=[{wch:12},{wch:20},{wch:20}];
+  if(ws1['A1'])ws1['A1'].s={fill:{fgColor:{rgb:'05164D'}},font:{color:{rgb:'FFFFFF'},bold:true}};
+  if(ws1['B2'])ws1['B2'].s={fill:{fgColor:{rgb:'008A00'}},font:{color:{rgb:'FFFFFF'},bold:true},alignment:{horizontal:'center'}};
+  if(ws1['C2'])ws1['C2'].s={fill:{fgColor:{rgb:'CC0000'}},font:{color:{rgb:'FFFFFF'},bold:true},alignment:{horizontal:'center'}};
+  const det=[['AWB','Status','Shift','e-Form','Adaptation','HAWB Count','BUP','ULD','MMD']];
+  da.forEach(a=>det.push([a.awb,a.status.toUpperCase(),a.shift,a.eform?'YES':'NO',a.adapt?'YES':'NO',a.hawbCount||0,(a.cargoTypes||[]).includes('BUP')?'YES':'NO',(a.cargoTypes||[]).includes('ULD')?'YES':'NO',(a.cargoTypes||[]).includes('MMD')?'YES':'NO']));
+  const ws2=XLSX.utils.aoa_to_sheet(det);ws2['!cols']=[{wch:18},{wch:10},{wch:8},{wch:10},{wch:14},{wch:12},{wch:8},{wch:8},{wch:8}];
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws1,'Summary');XLSX.utils.book_append_sheet(wb,ws2,'Detail');
+  XLSX.writeFile(wb,`AWB_${shift}_${day}.xlsx`);
+}
+
+function exportMonthlyExcel(){
+  const month=document.getElementById('monthSel').value;
+  const f=awbs.filter(a=>a.date&&a.date.startsWith(month));
+  if(!f.length){alert('No data for this month!');return;}
+  const mp=month.split('-');const mLabel=new Date(parseInt(mp[0]),parseInt(mp[1])-1,1).toLocaleDateString('en-GB',{month:'long',year:'numeric'});
+  // Summary sheet
+  const pass=f.filter(a=>a.status==='pass').length,fail=f.filter(a=>a.status==='fail').length;
+  const hawbT=f.reduce((s,a)=>s+(a.hawbCount||0),0);
+  const bup=f.filter(a=>(a.cargoTypes||[]).includes('BUP')).length;
+  const uld=f.filter(a=>(a.cargoTypes||[]).includes('ULD')).length;
+  const mmd=f.filter(a=>(a.cargoTypes||[]).includes('MMD')).length;
+  const eform=f.filter(a=>a.eform).length,adapt=f.filter(a=>a.adapt).length;
+  const sum=[['Monthly Report — '+mLabel,'','','','','','','',''],['','','','','','','','',''],['Total AWBs','Pass','Fail','Total HAWB','BUP','ULD','MMD','e-Form','Adaptation'],[f.length,pass,fail,hawbT,bup,uld,mmd,eform,adapt]];
+  const ws1=XLSX.utils.aoa_to_sheet(sum);ws1['!cols']=Array(9).fill({wch:14});
+  // Detail sheet
+  const det=[['Date','AWB','Status','Shift','e-Form','Adaptation','HAWB Count','BUP','ULD','MMD']];
+  f.forEach(a=>det.push([a.date,a.awb,a.status.toUpperCase(),a.shift,a.eform?'YES':'NO',a.adapt?'YES':'NO',a.hawbCount||0,(a.cargoTypes||[]).includes('BUP')?'YES':'NO',(a.cargoTypes||[]).includes('ULD')?'YES':'NO',(a.cargoTypes||[]).includes('MMD')?'YES':'NO']));
+  const ws2=XLSX.utils.aoa_to_sheet(det);ws2['!cols']=[{wch:14},{wch:18},{wch:10},{wch:8},{wch:10},{wch:14},{wch:12},{wch:8},{wch:8},{wch:8}];
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws1,'Summary');XLSX.utils.book_append_sheet(wb,ws2,'Detail');
+  XLSX.writeFile(wb,`Monthly_${month}.xlsx`);
+}
+
+function renderYearly(){
+  const year=document.getElementById('yearSel').value;if(!year)return;
+  const f=awbs.filter(a=>a.date&&a.date.startsWith(year));
+  const sumBox=document.getElementById('yearlySummary');const rowsBox=document.getElementById('yearlyRows');
+  if(!f.length){sumBox.innerHTML='<div class="empty-msg" style="grid-column:1/-1;">No data for this year.</div>';rowsBox.innerHTML='';return;}
+  const pass=f.filter(a=>a.status==='pass').length,fail=f.filter(a=>a.status==='fail').length;
+  const hawbT=f.reduce((s,a)=>s+(a.hawbCount||0),0);
+  const bup=f.filter(a=>(a.cargoTypes||[]).includes('BUP')).length;
+  const uld=f.filter(a=>(a.cargoTypes||[]).includes('ULD')).length;
+  const mmd=f.filter(a=>(a.cargoTypes||[]).includes('MMD')).length;
+  sumBox.innerHTML=`
+    <div class="rep-stat"><div class="rep-stat-num">${f.length}</div><div class="rep-stat-lbl">Total AWBs</div></div>
+    <div class="rep-stat" style="background:#f0fff4;"><div class="rep-stat-num" style="color:#008a00;">${pass}</div><div class="rep-stat-lbl">Pass</div></div>
+    <div class="rep-stat" style="background:#fff5f5;"><div class="rep-stat-num" style="color:#cc0000;">${fail}</div><div class="rep-stat-lbl">Fail</div></div>
+    <div class="rep-stat" style="background:#e8f4ff;"><div class="rep-stat-num" style="color:#0066cc;">${hawbT}</div><div class="rep-stat-lbl">Total HAWB</div></div>`;
+  const months=Array.from({length:12},(_,i)=>`${year}-${String(i+1).padStart(2,'0')}`);
+  rowsBox.innerHTML=months.map(m=>{
+    const mf=f.filter(a=>a.date&&a.date.startsWith(m));if(!mf.length)return'';
+    const mp=mf.filter(a=>a.status==='pass').length,mfa=mf.filter(a=>a.status==='fail').length;
+    const mh=mf.reduce((s,a)=>s+(a.hawbCount||0),0);
+    const mb=mf.filter(a=>(a.cargoTypes||[]).includes('BUP')).length;
+    const mu=mf.filter(a=>(a.cargoTypes||[]).includes('ULD')).length;
+    const mm=mf.filter(a=>(a.cargoTypes||[]).includes('MMD')).length;
+    const ml=new Date(m+'-01').toLocaleDateString('en-GB',{month:'short',year:'numeric'});
+    return`<div class="month-row"><div style="font-weight:700;color:#012a5b;">${ml}</div><div>${mf.length}</div><div style="color:#008a00;font-weight:700;">${mp}</div><div style="color:#cc0000;font-weight:700;">${mfa}</div><div style="color:#0066cc;font-weight:700;">${mh}</div><div>${mb}</div><div>${mu}</div><div>${mm}</div></div>`;
+  }).join('');
+}
+
+function exportYearlyExcel(){
+  const year=document.getElementById('yearSel').value;
+  const f=awbs.filter(a=>a.date&&a.date.startsWith(year));
+  if(!f.length){alert('No data for this year!');return;}
+  const pass=f.filter(a=>a.status==='pass').length,fail=f.filter(a=>a.status==='fail').length;
+  const hawbT=f.reduce((s,a)=>s+(a.hawbCount||0),0);
+  const bup=f.filter(a=>(a.cargoTypes||[]).includes('BUP')).length;
+  const uld=f.filter(a=>(a.cargoTypes||[]).includes('ULD')).length;
+  const mmd=f.filter(a=>(a.cargoTypes||[]).includes('MMD')).length;
+  // Summary
+  const sum=[['Yearly Report — '+year,'','','','','',''],['','','','','','',''],['Total','Pass','Fail','Total HAWB','BUP','ULD','MMD'],[f.length,pass,fail,hawbT,bup,uld,mmd],['','','','','','',''],['Monthly Breakdown','','','','','',''],['Month','Total','Pass','Fail','HAWB','BUP','ULD','MMD']];
+  const months=Array.from({length:12},(_,i)=>`${year}-${String(i+1).padStart(2,'0')}`);
+  months.forEach(m=>{const mf=f.filter(a=>a.date&&a.date.startsWith(m));if(!mf.length)return;const ml=new Date(m+'-01').toLocaleDateString('en-GB',{month:'long',year:'numeric'});sum.push([ml,mf.length,mf.filter(a=>a.status==='pass').length,mf.filter(a=>a.status==='fail').length,mf.reduce((s,a)=>s+(a.hawbCount||0),0),mf.filter(a=>(a.cargoTypes||[]).includes('BUP')).length,mf.filter(a=>(a.cargoTypes||[]).includes('ULD')).length,mf.filter(a=>(a.cargoTypes||[]).includes('MMD')).length]);});
+  const ws1=XLSX.utils.aoa_to_sheet(sum);ws1['!cols']=Array(8).fill({wch:14});
+  // Detail
+  const det=[['Date','AWB','Status','Shift','e-Form','Adaptation','HAWB Count','BUP','ULD','MMD']];
+  f.forEach(a=>det.push([a.date,a.awb,a.status.toUpperCase(),a.shift,a.eform?'YES':'NO',a.adapt?'YES':'NO',a.hawbCount||0,(a.cargoTypes||[]).includes('BUP')?'YES':'NO',(a.cargoTypes||[]).includes('ULD')?'YES':'NO',(a.cargoTypes||[]).includes('MMD')?'YES':'NO']));
+  const ws2=XLSX.utils.aoa_to_sheet(det);ws2['!cols']=[{wch:14},{wch:18},{wch:10},{wch:8},{wch:10},{wch:14},{wch:12},{wch:8},{wch:8},{wch:8}];
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws1,'Yearly Summary');XLSX.utils.book_append_sheet(wb,ws2,'All AWBs');
+  XLSX.writeFile(wb,`Yearly_${year}.xlsx`);
+}
+</script>
+</body>
+</html>
